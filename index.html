@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>Dashboard - Detección de Fugas de Gas</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background-color: #f4f4f4;
+            margin: 0;
+            padding: 20px;
+        }
+        h1 {
+            text-align: center;
+            color: #333;
+        }
+        .contenedor {
+            max-width: 900px;
+            margin: 0 auto;
+        }
+        .tarjetas {
+            display: flex;
+            gap: 20px;
+            margin-bottom: 30px;
+            flex-wrap: wrap;
+        }
+        .tarjeta {
+            flex: 1;
+            background: white;
+            border-radius: 8px;
+            padding: 20px;
+            text-align: center;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+            min-width: 150px;
+        }
+        .tarjeta h2 {
+            margin: 0;
+            font-size: 14px;
+            color: #888;
+            text-transform: uppercase;
+        }
+        .tarjeta .valor {
+            font-size: 32px;
+            font-weight: bold;
+            margin-top: 10px;
+        }
+        .estado-normal { color: #2e7d32; }
+        .estado-alarma { color: #c62828; }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            background: white;
+            border-radius: 8px;
+            overflow: hidden;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+        }
+        th, td {
+            padding: 10px;
+            text-align: center;
+            border-bottom: 1px solid #eee;
+        }
+        th {
+            background-color: #333;
+            color: white;
+        }
+        tr.fila-alarma {
+            background-color: #ffebee;
+        }
+        #ultima-actualizacion {
+            text-align: center;
+            color: #999;
+            font-size: 12px;
+            margin-top: 10px;
+        }
+    </style>
+</head>
+<body>
+    <div class="contenedor">
+        <h1>Sistema de Monitoreo de Gas y Humo</h1>
+
+        <div class="tarjetas">
+            <div class="tarjeta">
+                <h2>MQ-2 (Gas/Humo)</h2>
+                <div class="valor" id="valor-mq2">--</div>
+            </div>
+            <div class="tarjeta">
+                <h2>MQ-5 (GLP)</h2>
+                <div class="valor" id="valor-mq5">--</div>
+            </div>
+            <div class="tarjeta">
+                <h2>Estado</h2>
+                <div class="valor" id="estado-alarma">--</div>
+            </div>
+            <div class="tarjeta">
+                <h2>Eventos de Alarma (Total)</h2>
+                <div class="valor" id="total-alarmas">--</div>
+            </div>
+        </div>
+
+        <h2>Historial reciente</h2>
+        <table>
+            <thead>
+                <tr>
+                    <th>Fecha y hora</th>
+                    <th>MQ-2</th>
+                    <th>MQ-5</th>
+                    <th>Alarma</th>
+                </tr>
+            </thead>
+            <tbody id="tabla-historial">
+                <!-- Las filas se insertan dinámicamente con JavaScript -->
+            </tbody>
+        </table>
+
+        <div id="ultima-actualizacion">Cargando datos...</div>
+    </div>
+
+    <script>
+        // Esta función pide los datos más recientes al servidor Flask
+        // y actualiza la pantalla. Se ejecuta cada 30 segundos según lo
+        // requerido en el objetivo del proyecto (OE3).
+
+        async function actualizarDashboard() {
+            try {
+                // ----- Última lectura -----
+                const respuestaUltima = await fetch("/api/ultima");
+                const ultima = await respuestaUltima.json();
+
+                if (ultima.valor_mq2 !== undefined) {
+                    document.getElementById("valor-mq2").textContent = ultima.valor_mq2;
+                    document.getElementById("valor-mq5").textContent = ultima.valor_mq5;
+
+                    const estadoEl = document.getElementById("estado-alarma");
+                    if (ultima.alarma === 1) {
+                        estadoEl.textContent = "PELIGRO";
+                        estadoEl.className = "valor estado-alarma";
+                    } else {
+                        estadoEl.textContent = "NORMAL";
+                        estadoEl.className = "valor estado-normal";
+                    }
+                }
+
+                // ----- Resumen de alarmas -----
+                const respuestaResumen = await fetch("/api/resumen");
+                const resumen = await respuestaResumen.json();
+                document.getElementById("total-alarmas").textContent = resumen.total_eventos_alarma;
+
+                // ----- Historial -----
+                const respuestaHistorial = await fetch("/api/historial");
+                const historial = await respuestaHistorial.json();
+
+                const tabla = document.getElementById("tabla-historial");
+                tabla.innerHTML = "";
+
+                historial.forEach(evento => {
+                    const fila = document.createElement("tr");
+                    if (evento.alarma === 1) {
+                        fila.className = "fila-alarma";
+                    }
+                    fila.innerHTML = `
+                        <td>${evento.fecha_hora}</td>
+                        <td>${evento.valor_mq2}</td>
+                        <td>${evento.valor_mq5}</td>
+                        <td>${evento.alarma === 1 ? "Sí" : "No"}</td>
+                    `;
+                    tabla.appendChild(fila);
+                });
+
+                document.getElementById("ultima-actualizacion").textContent =
+                    "Última actualización: " + new Date().toLocaleTimeString();
+
+            } catch (error) {
+                console.error("Error al actualizar el dashboard:", error);
+                document.getElementById("ultima-actualizacion").textContent =
+                    "Error al conectar con el servidor.";
+            }
+        }
+
+        // Primera carga inmediata
+        actualizarDashboard();
+
+        // Actualización automática cada 30 segundos (requisito OE3 del proyecto)
+        setInterval(actualizarDashboard, 30000);
+    </script>
+</body>
+</html>
